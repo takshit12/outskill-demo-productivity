@@ -6,6 +6,8 @@ A tiny, **fully runnable** FastAPI URL shortener used as the demo repo. It ships
 ```
 snipurl/
 ├── main.py            # FastAPI app: POST /shorten, GET /{code}, GET /stats/{code}
+├── auth.py            # X-API-Key auth (keys from SNIPURL_API_KEYS, default "dev-key")
+├── ratelimit.py       # in-memory sliding-window rate limiting
 ├── service.py         # base62 encode + shorten()  (2 planted bugs)
 ├── storage.py         # in-memory store            (1 planted bug)
 ├── models.py          # Pydantic request/response models
@@ -27,14 +29,21 @@ The two `xfail` tests in `tests/` make this visible: `pytest` is green today, an
 ```bash
 python -m venv .venv && source .venv/bin/activate   # optional
 pip install -r requirements.txt
-pytest -q                       # -> 1 passed, 2 xfailed
+pytest -q                       # -> 9 passed, 2 xfailed
 uvicorn main:app --reload       # then open http://127.0.0.1:8000/docs
 ```
 Quick manual check:
 ```bash
-curl -X POST http://127.0.0.1:8000/shorten -H "Content-Type: application/json" -d '{"url":"https://anthropic.com"}'
-curl http://127.0.0.1:8000/stats/b
+curl -X POST http://127.0.0.1:8000/shorten -H "Content-Type: application/json" -H "X-API-Key: dev-key" -d '{"url":"https://anthropic.com"}'
+curl -H "X-API-Key: dev-key" http://127.0.0.1:8000/stats/b
 ```
+
+## Auth & rate limits
+`POST /shorten` and `GET /stats/{code}` require an `X-API-Key` header. Keys are read
+from the `SNIPURL_API_KEYS` env var (comma-separated); with it unset, the single dev
+key `dev-key` works. `GET /{code}` redirects stay public. All endpoints are rate
+limited per key (or per IP when anonymous): shorten 10/min, stats 30/min,
+redirects 60/min — exceeding a limit returns 429 with a `Retry-After` header.
 *(All of the above was verified before class — the app boots, endpoints respond, and `/docs` Swagger loads.)*
 
 ## Push it to GitHub (so the runbook's `git clone` works)
